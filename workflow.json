@@ -1,0 +1,146 @@
+{
+  "name": "Google Calendar Daily Brief",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary",
+          "cachedResultName": "primary"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $today.toISO() }}",
+        "timeMax": "={{ $today.plus({days: 1}).toISO() }}",
+        "options": {
+          "singleEvents": true,
+          "orderBy": "startTime"
+        }
+      },
+      "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+      "name": "Get Today's Events",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\nconst today = new Date();\nconst dateStr = today.toLocaleDateString('en-US', {\n  weekday: 'long',\n  year: 'numeric',\n  month: 'long',\n  day: 'numeric'\n});\n\nif (items.length === 0 || !items[0].json.id) {\n  return [{ json: { date: dateStr, eventCount: 0, eventList: 'No events scheduled for today. Enjoy the free day!' } }];\n}\n\nconst events = items.map(item => {\n  const e = item.json;\n  const title = e.summary || 'Untitled';\n  const location = e.location ? ` (${e.location})` : '';\n  let timeStr = '';\n  if (e.start && e.start.dateTime) {\n    const start = new Date(e.start.dateTime);\n    const end = new Date(e.end.dateTime);\n    const fmt = d => d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });\n    timeStr = ` — ${fmt(start)} to ${fmt(end)}`;\n  } else {\n    timeStr = ' — All day';\n  }\n  return `• ${title}${timeStr}${location}`;\n});\n\nreturn [{ json: { date: dateStr, eventCount: events.length, eventList: events.join('\\n') } }];"
+      },
+      "id": "c3d4e5f6-a7b8-9012-cdef-123456789012",
+      "name": "Format Event List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a warm and efficient personal assistant. Today is {{ $json.date }}.\n\nHere are today's calendar events:\n{{ $json.eventList }}\n\nWrite a friendly, concise daily brief (2-3 short paragraphs). Summarise the schedule, highlight any back-to-back meetings or particularly busy stretches, and close with a motivating sentence. Keep the tone professional yet warm. Output plain text only — no markdown, no subject line, no greeting.",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d4e5f6a7-b8c9-0123-defa-234567890123",
+      "name": "Generate Daily Brief",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1.8,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "sendTo": "your-email@example.com",
+        "subject": "=Your Daily Brief — {{ $('Format Event List').item.json.date }}",
+        "message": "=<p>Good morning!</p>\n<p>{{ $json.message.content.split('\\n').join('<br>') }}</p>\n<hr style=\"border: none; border-top: 1px solid #e0e0e0; margin: 16px 0;\">\n<p style=\"font-size: 0.88em; color: #666;\"><strong>Today's schedule ({{ $('Format Event List').item.json.eventCount }} event(s)):</strong><br>{{ $('Format Event List').item.json.eventList.split('\\n').join('<br>') }}</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e5f6a7b8-c9d0-1234-efab-345678901234",
+      "name": "Send Daily Brief",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [960, 300]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Today's Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Today's Events": {
+      "main": [
+        [
+          {
+            "node": "Format Event List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Event List": {
+      "main": [
+        [
+          {
+            "node": "Generate Daily Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Daily Brief": {
+      "main": [
+        [
+          {
+            "node": "Send Daily Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
